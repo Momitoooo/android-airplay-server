@@ -513,6 +513,7 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
         _serverState.value = ServerState.ERROR
         if (foregroundStarted) {
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+            _cancelNotification()
             foregroundStarted = false
         }
     }
@@ -520,9 +521,14 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
     fun stopServer() {
         _shutdown()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        _cancelNotification()
         foregroundStarted = false
         stopSelf()
     }
+
+    // stopForeground does not remove a notification posted while startForeground was blocked
+    private fun _cancelNotification() =
+        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).cancel(NOTIFICATION_ID)
 
     private fun _restartServer() {
         if (_serverState.value != ServerState.RUNNING) return
@@ -1098,6 +1104,8 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
             buildNotification(),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
         )
+        // TCL's boot manager may block startForeground; post it anyway so the freezer sees a no-clear notification
+        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(NOTIFICATION_ID, buildNotification())
         foregroundStarted = true
     }
 
@@ -1139,7 +1147,8 @@ class AirPlayService : LifecycleService(), RaopCallbackHandler, LogListener {
                     .setContentText(getString(R.string.notification_text))
             }
         }
-        return builder.build()
+        // TCL's freezer (tcl-service.jar isNoClear) skips apps whose notification has FLAG_NO_CLEAR
+        return builder.build().apply { flags = flags or Notification.FLAG_NO_CLEAR }
     }
 
     private fun launchMainActivity() {
