@@ -95,6 +95,22 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        // leave the screen once a mirroring session is over; gate on connections too,
+        // since mirroringActive also drops mid-session (teardown 110, switch to AirPlay video)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                var mirrored = false
+                combine(viewModel.mirroringActive, viewModel.connectionCount) { m, c -> m to c }
+                    .collect { (m, c) ->
+                        if (m) mirrored = true
+                        else if (mirrored && c == 0) {
+                            mirrored = false
+                            moveTaskToBack(true)
+                        }
+                    }
+            }
+        }
+
         // auto-enter pre-declared in pip params
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             lifecycleScope.launch {
